@@ -38,6 +38,7 @@ import { createInterface } from "node:readline/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { countCases, parseCaseIndex } from "./lib/case-index.mjs";
 
 export const GATES = ["G0", "G1", "G2", "G3", "G4", "G5"];
 const NAME = {
@@ -491,6 +492,11 @@ async function exempt(dir) {
     approvedBy: who(),
   };
   writeFileSync(file, JSON.stringify(ledger, null, 2) + "\n");
+  logApproval(findRoot(dir), dir, {
+    exempt: rec.reason,
+    approvedAt: ledger.exempt.approvedAt,
+    approvedBy: ledger.exempt.approvedBy,
+  });
   console.log(`exemption recorded: ${rec.reason}`);
   return 0;
 }
@@ -551,6 +557,35 @@ function writeApproval(dir, ap, seen, by) {
     join(dir, "APPROVALS.json"),
     JSON.stringify(ap.ledger, null, 2) + "\n",
   );
+  return at;
+}
+
+// The case count a G3 approval signs: every approved TEST-CASES.md must carry a valid `## Case index`.
+// null = no TEST-CASES.md among the artifacts (a dev lane's TESTS.md, say), so no count is recorded.
+export function caseSnapshot(root, paths) {
+  const docs = paths.filter((p) => /(^|\/)TEST-CASES\.md$/.test(p));
+  if (!docs.length) return null;
+  const cases = [];
+  for (const p of docs) {
+    const { cases: found, errors } = parseCaseIndex(
+      readFileSync(resolve(root, p), "utf8"),
+    );
+    if (errors.length) return { error: `${p}: ${errors.join("; ")}` };
+    cases.push(...found);
+  }
+  return { cases, counts: countCases(cases) };
+}
+
+// APPROVALS.json keeps only the gate's latest approval; this append-only history keeps every one, so
+// rework and stage durations survive a re-approval. project-metrics.mjs reads it.
+export const APPROVAL_LOG = "evidence/gate-approvals.jsonl";
+export function logApproval(root, dir, row) {
+  const file = join(root, APPROVAL_LOG);
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(
+    file,
+    JSON.stringify({ phase: slashes(relative(root, dir)), ...row }) + "\n",
+  );
 }
 
 async function approve(rest, dir, root) {
@@ -586,14 +621,27 @@ async function approve(rest, dir, root) {
     path: slashes(relative(root, abs(f))),
     sha256: sha(abs(f)),
   }));
+  const snap = ap.gates.includes("G3")
+    ? caseSnapshot(
+        root,
+        seen.map((a) => a.path),
+      )
+    : null;
+  if (snap?.error) {
+    console.error(`cannot approve G3: ${snap.error}`);
+    return 1;
+  }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   // Each artifact's Gate summary is printed from the same bytes that were just hashed.
   const shown = seen.flatMap((a) =>
     summaryLines(root, [a.path]).map((l, i) => (i ? l : `${l}  ${a.sha256}`)),
   );
+  const count = snap
+    ? `\nCase index: ${snap.counts.total} case(s) across ${snap.counts.tickets} ticket(s), ${snap.counts.byOrigin.ai} AI-drafted`
+    : "";
   const ans = (
     await rl.question(
-      `Approve ${ap.gates.join("+")} (${ap.label}) for:\n  ${shown.join("\n  ")}\nType "approved": `,
+      `Approve ${ap.gates.join("+")} (${ap.label}) for:\n  ${shown.join("\n  ")}${count}\nType "approved": `,
     )
   ).trim();
   rl.close();
@@ -607,7 +655,15 @@ async function approve(rest, dir, root) {
     console.error("artifact changed while you were deciding; not approved");
     return 1;
   }
-  writeApproval(dir, ap, seen, who());
+  const by = who();
+  const at = writeApproval(dir, ap, seen, by);
+  logApproval(root, dir, {
+    gates: ap.gates,
+    approvedAt: at,
+    approvedBy: by,
+    artifacts: seen.map((a) => a.path),
+    ...(snap ? { cases: snap.cases, caseCounts: snap.counts } : {}),
+  });
   console.log(`${ap.gates.join(", ")} approved`);
   const { next } = phaseStatus(dir);
   console.log(next ? `Next gate: ${next}` : "All gates hold.");
@@ -910,6 +966,63 @@ function selfTest() {
     null,
     "the default prefix is not a marker under a profile prefix",
   );
+  // G3 case snapshot: a valid index is counted, a broken one refuses, other artifacts record nothing.
+  const caseWs = mkdtempSync(join(tmpdir(), "harness-gates-cases-"));
+  const caseDir = join(caseWs, ".planning", "phases", "07-cart");
+  mkdirSync(caseDir, { recursive: true });
+  const index = (rows) =>
+    `# Cases\n## Case index\n| Case | Ticket | Type | Coverage | Origin |\n| --- | --- | --- | --- | --- |\n${rows}\n## Detail\nx\n`;
+  writeFileSync(
+    join(caseDir, "TEST-CASES.md"),
+    index(
+      "| TC-1 | CART-1 | story | new | ai |\n| TC-2 | CART-1 | story | covered | human |\n| TC-3 | CART-9 | bug | extended | ai |",
+    ),
+  );
+  const caseSnap = caseSnapshot(caseWs, [
+    ".planning/phases/07-cart/TEST-CASES.md",
+  ]);
+  assert.equal(caseSnap.counts.total, 3);
+  assert.equal(caseSnap.counts.tickets, 2);
+  assert.deepEqual(caseSnap.counts.byOrigin, { ai: 2, human: 1 });
+  assert.deepEqual(caseSnap.counts.byType, {
+    epic: 0,
+    story: 2,
+    task: 0,
+    bug: 1,
+  });
+  assert.equal(
+    caseSnapshot(caseWs, [".planning/phases/07-cart/TESTS.md"]),
+    null,
+    "no TEST-CASES.md, no count",
+  );
+  writeFileSync(
+    join(caseDir, "TEST-CASES.md"),
+    index("| TC-1 | CART-1 | feature | new | ai |"),
+  );
+  assert.match(
+    caseSnapshot(caseWs, [".planning/phases/07-cart/TEST-CASES.md"]).error,
+    /type "feature"/,
+  );
+  writeFileSync(join(caseDir, "TEST-CASES.md"), "# Cases\nno index\n");
+  assert.match(
+    caseSnapshot(caseWs, [".planning/phases/07-cart/TEST-CASES.md"]).error,
+    /no `## Case index`/,
+  );
+  logApproval(caseWs, caseDir, {
+    gates: ["G3"],
+    approvedAt: "t1",
+    approvedBy: "a",
+  });
+  logApproval(caseWs, caseDir, {
+    gates: ["G3"],
+    approvedAt: "t2",
+    approvedBy: "a",
+  });
+  const log = readFileSync(join(caseWs, APPROVAL_LOG), "utf8")
+    .trim()
+    .split("\n");
+  assert.equal(log.length, 2, "every approval is kept, re-approvals too");
+  assert.equal(JSON.parse(log[1]).phase, ".planning/phases/07-cart");
   console.log("gates self-test: ok");
 }
 

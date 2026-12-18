@@ -1,7 +1,7 @@
 {
   "id": "qa-harness",
   "role": "feature",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "QA harness gates",
   "description": "The QA harness human approval gates G0-G5 as blocking GSD loop gates. A gate passes only while its approved artifacts still hash the same.",
   "tier": "full",
@@ -30,6 +30,17 @@
       "into": "orchestrator",
       "fragment": {
         "inline": "QA harness: follow the \"GSD workflow — required for every task\" section of CLAUDE.md (or AGENTS.md). Each approval gate is a checkpoint:human-verify with gate=\"blocking-human\"; show the artifacts and the `node scripts/gates.mjs card --phase-dir <phase>` output, then wait. An agent never approves a gate."
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "workflow.harness_gates",
+      "onError": "halt"
+    },
+    {
+      "point": "verify:post",
+      "into": "orchestrator",
+      "fragment": {
+        "inline": "QA harness: verification is the Validation stage (Review on dev lanes). Reconcile the results against the approved PRD, scenarios, plan and test cases and list every gap in the phase directory. An independent reviewer judges it (the pre-merge-qa-gate agent where the project has one), never the author. A gap sends the phase back to Debugging, which reopens G4; do not continue to ship with an open gap."
       },
       "produces": [],
       "consumes": [],

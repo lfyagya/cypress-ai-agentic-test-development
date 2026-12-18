@@ -12,6 +12,8 @@ import {
   gatePoints,
   gsdCapability,
   pipelineFor,
+  gsdPlanningConfig,
+  mergePlanningConfig,
   planningScaffold,
   sourcesGuidance,
   sourcesIssues,
@@ -215,6 +217,42 @@ assert.deepEqual(Object.keys(scaffold.files), [
   ".planning/STATE.md",
 ]);
 assert.equal(scaffold.directory, ".planning/phases");
+
+// GSD config: gates stay human, framework skills load by role, QA skills by name.
+const gsdConfig = gsdPlanningConfig({
+  framework: "playwright",
+  skills: [{ name: "pw-author", roles: ["BUILD", "DIAGNOSE"] }],
+});
+assert.equal(gsdConfig.mode, "interactive");
+assert.equal(gsdConfig.workflow.auto_advance, false);
+assert.equal(gsdConfig.workflow.use_worktrees, false);
+assert.equal(gsdConfig.workflow.test_command, "npx playwright test");
+assert.deepEqual(gsdConfig.agent_skills["gsd-executor"], [
+  ".claude/skills/pw-author",
+  ".claude/skills/test-data-generator",
+]);
+assert.ok(
+  gsdConfig.agent_skills["gsd-planner"].includes(
+    ".claude/skills/test-case-generator",
+  ),
+);
+assert.equal(
+  gsdPlanningConfig({ framework: "other" }).workflow.test_command,
+  null,
+);
+// Team keys survive; harness keys win.
+const merged = mergePlanningConfig(
+  {
+    mode: "yolo",
+    git: { create_tag: false },
+    workflow: { research: false, text_mode: true },
+  },
+  gsdConfig,
+);
+assert.equal(merged.mode, "interactive");
+assert.deepEqual(merged.git, { create_tag: false });
+assert.equal(merged.workflow.text_mode, true);
+assert.equal(merged.workflow.research, true);
 
 // PRD sources: where a project's requirements live. Locations only, every key optional.
 assert.deepEqual(sourcesIssues(undefined), []);
