@@ -18,6 +18,32 @@ export const API_TIMEOUT = Object.freeze({
   SHORT: 5000,
 });
 
+/** HTTP methods the smoke-read-only rule forbids. Matched case-insensitively. */
+export const WRITE_METHODS = Object.freeze(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Smoke specs must not issue write requests. `smoke-read-only` only greps literals in the spec
+ * file (`cy.request("POST", …)` or `method: "DELETE"`), so a correctly-architected call
+ * (`cy.apiRequest(ORDERS_API.CANCEL)` with the method in `cypress/configs/api/**`) would
+ * otherwise reach the network and mutate a shared environment.
+ */
+export function isSmokeSpec(specRelativePath) {
+  return String(specRelativePath ?? "")
+    .replaceAll("\\", "/")
+    .split("/")
+    .includes("smoke");
+}
+
+export function assertSmokeReadOnlyRequest(apiEntry, specRelativePath) {
+  const method = String(apiEntry?.method ?? "").toUpperCase();
+  if (!WRITE_METHODS.includes(method)) return;
+  if (!isSmokeSpec(specRelativePath)) return;
+  throw new Error(
+    `API "${apiEntry.alias ?? apiEntry.endpoint ?? method}" uses ${method} and cannot run in a smoke spec. ` +
+      "Smoke tests must remain read-only; move the write to the e2e tier.",
+  );
+}
+
 export function getStatusCode(interception) {
   return interception.response?.statusCode ?? interception.response?.status;
 }
@@ -53,13 +79,32 @@ export function registerAllIntercepts(apiConfig, options = {}) {
 }
 
 /**
+ * Cypress registers intercepts with `.as("name")` and waits with `@name`.
+ * The documented command is `cy.apiWait("@paymentsList")`. Prefixing another
+ * `@` would wait for `@@paymentsList`, which was never registered, so every
+ * documented wait times out.
+ */
+export function resolveInterceptAlias(apiEntryOrAlias) {
+  const raw =
+    typeof apiEntryOrAlias === "string"
+      ? apiEntryOrAlias
+      : apiEntryOrAlias?.alias;
+  const alias = String(raw ?? "")
+    .replace(/^@+/, "")
+    .trim();
+  if (!alias) {
+    throw new Error(
+      "apiWait requires an intercept alias or an API entry with `alias`",
+    );
+  }
+  return alias;
+}
+
+/**
  * Wait for a single API call and optionally assert its status code.
  */
 export function waitForAPI(apiEntryOrAlias, options = {}) {
-  const alias =
-    typeof apiEntryOrAlias === "string"
-      ? apiEntryOrAlias
-      : apiEntryOrAlias.alias;
+  const alias = resolveInterceptAlias(apiEntryOrAlias);
   const expectedStatus =
     options.expectedStatus ??
     (typeof apiEntryOrAlias === "object"
@@ -81,11 +126,35 @@ export function waitForAPI(apiEntryOrAlias, options = {}) {
  * Wait for multiple APIs. Returns a map of alias → interception.
  */
 export function waitForAPIs(entries, options = {}) {
-  const aliases = entries.map((e) => (typeof e === "string" ? e : e.alias));
+  const aliases = entries.map((e) => resolveInterceptAlias(e));
   return cy.wait(
     aliases.map((a) => `@${a}`),
     { timeout: options.timeout ?? API_TIMEOUT.DEFAULT },
   );
+}
+
+/**
+ * Turn an API config endpoint into a cy.request URL.
+ *
+ * Config entries are shared between intercepts and requests. Intercepts use Cypress
+ * globs (`**\/api/payments**` in the API layer guide). Stripping from the first
+ * `*` or `?` turned that documented shape into `""`, so cy.request hit `baseUrl`
+ * — a 200 HTML homepage that looks like a successful API call when
+ * failOnStatusCode is false (the makeRequest default).
+ */
+export function requestUrlFromEndpoint(endpoint) {
+  if (typeof endpoint !== "string" || !endpoint.trim()) {
+    throw new Error("API entry must have a non-empty endpoint to request");
+  }
+  // Drop the leading intercept prefix first so the path survives the wildcard trim.
+  const url = endpoint.replace(/^\*\*\//, "").replace(/[*?].*$/, "");
+  if (!url) {
+    throw new Error(
+      `API endpoint "${endpoint}" is an intercept glob and cannot be used with apiRequest. ` +
+        "Give the config entry a concrete path or absolute URL.",
+    );
+  }
+  return url;
 }
 
 /**
@@ -94,7 +163,7 @@ export function waitForAPIs(entries, options = {}) {
 export function makeRequest(apiEntry, body = null, options = {}) {
   const req = {
     method: apiEntry.method,
-    url: apiEntry.endpoint.replace(/[*?].*$/, ""),
+    url: requestUrlFromEndpoint(apiEntry.endpoint),
     failOnStatusCode: options.failOnStatusCode ?? false,
   };
   if (body) req.body = body;
