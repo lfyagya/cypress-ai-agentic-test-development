@@ -65,7 +65,7 @@ export const GSD_WORKFLOW = {
       title: "Test cases",
       artifact: "TEST-CASES.md",
       inputs: ["specs", "codebase", "existing automation coverage"],
-      does: "From the approved plan, write detailed cases that cover each flow end to end. Read the specs and the code, and check existing automation first: mark every case new, extended, or already covered, and never duplicate coverage.",
+      does: "From the approved plan, write detailed cases that cover each flow end to end. Read the specs and the code, and check existing automation first: mark every case new, extended, or already covered, and never duplicate coverage. List every case in a `## Case index` table with the columns Case, Ticket, Type (epic, story, task or bug), Coverage (new, extended or covered) and Origin (ai or human); G3 refuses a TEST-CASES.md without a valid index and records its counts for the project metrics. Give each case a TC-<TICKET>-<NNN> id, and give every ticket at least one positive, one negative and one edge case and at least one case per acceptance criterion (see docs/qa-skills.md).",
       approval: "G3",
       gatePoint: "plan:post",
     },
@@ -490,4 +490,76 @@ export function planningScaffold(workflow = GSD_WORKFLOW) {
     ),
     directory: `${planningRoot}/${artifacts.phases}`,
   };
+}
+
+// GSD's own settings for a QA lane, merged into .planning/config.json by harness:sync. Only these
+// keys are harness-owned; every other key in that file stays the team's.
+// - Gates stay human: interactive mode, no auto-advance, no skipped discuss.
+// - No worktrees: G4 hashes the diff in the working tree the approver looked at.
+// - No UI-spec or AI-integration phases: a QA lane builds tests, not product UI or AI systems.
+// - test_command without --pass-with-no-tests, so a run that finds no tests fails GSD's test gate.
+const TEST_COMMAND = { cypress: "npm test", playwright: "npx playwright test" };
+
+// Which GSD agents load which skills. Framework skills come from harness.config.json by role; the
+// QA document skills (docs/qa-skills.md) are listed by name. GSD skips a listed skill that is not
+// installed with a warning, so a team that has not installed them loses nothing.
+const ROLE_AGENTS = {
+  INTAKE: ["gsd-phase-researcher", "gsd-planner"],
+  BUILD: ["gsd-executor"],
+  DIAGNOSE: ["gsd-debugger"],
+  EVALUATE: ["gsd-verifier", "gsd-code-reviewer"],
+};
+export const QA_SKILLS = {
+  "gsd-planner": [
+    "test-case-generator",
+    "api-test-case-generator",
+    "security-test-case-generator",
+    "performance-test-case-generator",
+    "usability-test-case-generator",
+  ],
+  "gsd-executor": ["test-data-generator"],
+  "gsd-debugger": ["bug-report-generator"],
+};
+
+export function gsdPlanningConfig(config) {
+  const skills = {};
+  const add = (agent, name) => {
+    const list = (skills[agent] ??= []);
+    const entry = `.claude/skills/${name}`;
+    if (!list.includes(entry)) list.push(entry);
+  };
+  for (const skill of config.skills ?? [])
+    for (const role of skill.roles ?? [])
+      for (const agent of ROLE_AGENTS[role] ?? []) add(agent, skill.name);
+  for (const [agent, names] of Object.entries(QA_SKILLS))
+    for (const name of names) add(agent, name);
+  return {
+    mode: "interactive",
+    workflow: {
+      auto_advance: false,
+      skip_discuss: false,
+      research: true,
+      plan_check: true,
+      verifier: true,
+      nyquist_validation: true,
+      ui_phase: false,
+      ai_integration_phase: false,
+      use_worktrees: false,
+      test_command: TEST_COMMAND[config.framework] ?? null,
+    },
+    agent_skills: skills,
+  };
+}
+
+// Owned keys win; objects merge; anything the harness does not own is kept.
+export function mergePlanningConfig(existing, owned) {
+  const out = { ...(existing ?? {}) };
+  for (const [key, value] of Object.entries(owned)) {
+    const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
+    out[key] =
+      isObject(value) && isObject(out[key])
+        ? mergePlanningConfig(out[key], value)
+        : value;
+  }
+  return out;
 }

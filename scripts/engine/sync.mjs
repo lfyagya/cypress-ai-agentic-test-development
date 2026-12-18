@@ -22,7 +22,11 @@ import {
   readConfig,
   skillMarkerText,
 } from "./templates.mjs";
-import { planningScaffold } from "../../harness/workflow-model.mjs";
+import {
+  gsdPlanningConfig,
+  mergePlanningConfig,
+  planningScaffold,
+} from "../../harness/workflow-model.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -236,7 +240,26 @@ function scaffoldPlanning() {
   }
 }
 
+// GSD's config.json is shared: the harness sets only the keys gsdPlanningConfig owns.
+function syncPlanningConfig() {
+  const relative = `${config.workflow.planningRoot}/config.json`;
+  const target = path.join(root, relative);
+  let existing = {};
+  if (fs.existsSync(target)) {
+    try {
+      existing = JSON.parse(fs.readFileSync(target, "utf8"));
+    } catch {
+      throw new Error(
+        `${relative} is not valid JSON; fix it, then re-run harness:sync`,
+      );
+    }
+  }
+  const merged = mergePlanningConfig(existing, gsdPlanningConfig(config));
+  write(relative, `${JSON.stringify(merged, null, 2)}\n`);
+}
+
 syncSkills();
 scaffoldPlanning();
+syncPlanningConfig();
 syncRules("CLAUDE.md");
 syncRules("README.md", { required: false });

@@ -22,6 +22,8 @@ import { CONCERNS, concernAppliesTo } from "../../harness/concerns.mjs";
 import { isDeepStrictEqual } from "node:util";
 import {
   gsdCapability,
+  gsdPlanningConfig,
+  mergePlanningConfig,
   planningScaffold,
   workflowIssues,
 } from "../../harness/workflow-model.mjs";
@@ -452,12 +454,37 @@ const team = project?.laneTeam ?? "qa";
         ];
       }
     })();
+    const planningConfig = (() => {
+      try {
+        return JSON.parse(
+          fs.readFileSync(
+            path.join(root, config.workflow.planningRoot, "config.json"),
+            "utf8",
+          ),
+        );
+      } catch {
+        return null;
+      }
+    })();
     if (unscaffolded.length > 0) {
       record(
         "I8",
         "GSD delivery pipeline and routing",
         "gap",
         `GSD work state missing: ${unscaffolded.join(", ")} — run npm run harness:sync`,
+      );
+    } else if (
+      !planningConfig ||
+      !isDeepStrictEqual(
+        planningConfig,
+        mergePlanningConfig(planningConfig, gsdPlanningConfig(config)),
+      )
+    ) {
+      record(
+        "I8",
+        "GSD delivery pipeline and routing",
+        "gap",
+        `${config.workflow.planningRoot}/config.json is missing or overrides the harness's GSD settings — run npm run harness:sync`,
       );
     } else if (
       !shipped ||
@@ -484,7 +511,7 @@ const team = project?.laneTeam ?? "qa";
         "I8",
         "GSD delivery pipeline and routing",
         "ok",
-        `GSD Core ${config.workflow.gsd.version} runs the canonical pipeline and blocks it at G0-G5; obligations projected and scaffolded`,
+        `GSD Core ${config.workflow.gsd.version} runs the canonical pipeline and blocks it at G0-G5; obligations projected and scaffolded; GSD config set for QA`,
       );
     }
   }

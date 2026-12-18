@@ -193,6 +193,46 @@ const lines = fs
 assert.equal(lines.length, 3);
 for (const line of lines) JSON.parse(line);
 
+// --- bug ---
+const bug = buildEntry(
+  "bug",
+  { id: "PROJ-9", severity: "High", priority: "p2", requirement: "REQ-1" },
+  root,
+);
+assert.equal(bug.severity, "high", "severity should lower-case");
+assert.equal(bug.priority, "P2", "priority should upper-case");
+assert.equal(
+  buildEntry("bug", { id: "PROJ-8", severity: "low" }, root).priority,
+  null,
+  "priority is optional",
+);
+assert.throws(
+  () =>
+    buildEntry("bug", { id: "PROJ-9", severity: "low", priority: "P5" }, root),
+  /priority/,
+);
+assert.equal(bug.source, "bug-hunter", "source should default");
+assert.throws(() => buildEntry("bug", { severity: "high" }, root), /--id/);
+assert.throws(
+  () => buildEntry("bug", { id: "PROJ-9", severity: "p1" }, root),
+  /severity/,
+);
+assert.throws(
+  () =>
+    buildEntry(
+      "bug",
+      { id: "PROJ-9", severity: "medium", requirement: "NOPE" },
+      root,
+    ),
+  /Unknown requirement/,
+);
+record("bug", { id: "PROJ-9", severity: "high" }, root);
+assert.throws(
+  () => record("bug", { id: "PROJ-9", severity: "medium" }, root),
+  /Duplicate/,
+  "one tracker key is one bug",
+);
+
 // No registry at all is a valid bootstrap state and must not block recording.
 const bare = fs.mkdtempSync(path.join(os.tmpdir(), "rec-bare-"));
 assert.ok(

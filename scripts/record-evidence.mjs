@@ -7,6 +7,10 @@
 //        --actions "named follow-up|another follow-up" [--resolution "optional note"]
 //   node scripts/record-evidence.mjs ci     --pipeline <id> --trigger pr --attempt 1 --outcome passed
 //   node scripts/record-evidence.mjs effort --requirement <id> --minutes 45
+//   node scripts/record-evidence.mjs bug    --id PROJ-482 --severity high [--priority P2] [--source bug-hunter] [--requirement <id>]
+//
+// `bug` feeds the project bug count in project-metrics.mjs: one row per product defect a person or agent
+// reported (Bug Hunter, exploratory, automation). --id is the tracker key, so a bug is counted once.
 //
 // Validation is the point. A typo'd requirement id or an out-of-range verdict would not crash
 // evidence.mjs — it would silently drop the row and quietly understate the metric. Garbage in a
@@ -20,11 +24,15 @@ import { parseArgs, readJsonLines } from "./lib/cli.mjs";
 const VERDICTS = new Set(["PASS", "PASS_WITH_ACTIONS", "BLOCK"]);
 const TRIGGERS = new Set(["pr", "push", "manual", "schedule"]);
 const OUTCOMES = new Set(["passed", "failed"]);
+// Same scales as the QA-Skills bug-report-generator, so its reports record without mapping.
+export const SEVERITIES = ["critical", "high", "medium", "low"];
+export const PRIORITIES = ["P1", "P2", "P3", "P4"];
 
 const LEDGERS = {
   gate: "gate-log.jsonl",
   ci: "ci-history.jsonl",
   effort: "effort-log.jsonl",
+  bug: "bug-log.jsonl",
 };
 
 function requirementIds(root) {
@@ -151,6 +159,28 @@ export function buildEntry(
     };
   }
 
+  if (kind === "bug") {
+    const text = (v) => (typeof v === "string" ? v.trim() : "");
+    const severity = text(args.severity).toLowerCase();
+    if (!text(args.id)) throw new Error("--id (the tracker key) is required");
+    const priority = text(args.priority).toUpperCase() || null;
+    if (!SEVERITIES.includes(severity))
+      throw new Error(`--severity must be one of ${SEVERITIES.join(" | ")}`);
+    if (priority && !PRIORITIES.includes(priority))
+      throw new Error(`--priority must be one of ${PRIORITIES.join(" | ")}`);
+    return {
+      bugId: text(args.id),
+      severity,
+      priority,
+      source: text(args.source) || "bug-hunter",
+      requirementId: args.requirement
+        ? knownRequirement(root, args.requirement)
+        : null,
+      title: text(args.title) || null,
+      timestamp: args.timestamp ?? now,
+    };
+  }
+
   throw new Error(
     `Unknown ledger "${kind}". Use: ${Object.keys(LEDGERS).join(" | ")}`,
   );
@@ -169,6 +199,7 @@ export function findDuplicate(kind, entry, existing) {
       (e) => e.pipelineId === entry.pipelineId && e.attempt === entry.attempt,
     );
   }
+  if (kind === "bug") return existing.find((e) => e.bugId === entry.bugId);
   return undefined;
 }
 
@@ -205,6 +236,7 @@ if (isMain) {
           '                         [--actions "a|b" --resolution "note"]  # required/only for PASS_WITH_ACTIONS',
           "  record-evidence.mjs ci     --pipeline <id> --trigger pr|push|manual|schedule --attempt <n> --outcome passed|failed [--failure-class ENV]",
           "  record-evidence.mjs effort --requirement <id> --minutes <n> [--accepted false]",
+          '  record-evidence.mjs bug    --id <tracker key> --severity critical|high|medium|low [--priority P1-P4] [--source bug-hunter] [--requirement <id>] [--title "..."]',
           "",
           "PASS_WITH_ACTIONS means merge-ready now with named non-blocking follow-ups (preserved on",
           "the row). Only attempt 1 counts toward M1 and M2 — measuring after repairs measures",

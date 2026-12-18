@@ -1,0 +1,39 @@
+{
+  "mode": "interactive",
+  "workflow": {
+    "auto_advance": false,
+    "skip_discuss": false,
+    "research": true,
+    "plan_check": true,
+    "verifier": true,
+    "nyquist_validation": true,
+    "ui_phase": false,
+    "ai_integration_phase": false,
+    "use_worktrees": false,
+    "test_command": "npm test"
+  },
+  "agent_skills": {
+    "gsd-executor": [
+      ".claude/skills/cypress-author",
+      ".claude/skills/cypress-docs",
+      ".claude/skills/test-data-generator"
+    ],
+    "gsd-debugger": [
+      ".claude/skills/cypress-author",
+      ".claude/skills/cypress-explain",
+      ".claude/skills/cypress-docs",
+      ".claude/skills/bug-report-generator"
+    ],
+    "gsd-verifier": [".claude/skills/cypress-explain"],
+    "gsd-code-reviewer": [".claude/skills/cypress-explain"],
+    "gsd-phase-researcher": [".claude/skills/cypress-docs"],
+    "gsd-planner": [
+      ".claude/skills/cypress-docs",
+      ".claude/skills/test-case-generator",
+      ".claude/skills/api-test-case-generator",
+      ".claude/skills/security-test-case-generator",
+      ".claude/skills/performance-test-case-generator",
+      ".claude/skills/usability-test-case-generator"
+    ]
+  }
+}

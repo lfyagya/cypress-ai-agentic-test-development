@@ -67,7 +67,7 @@
           "codebase",
           "existing automation coverage"
         ],
-        "does": "From the approved plan, write detailed cases that cover each flow end to end. Read the specs and the code, and check existing automation first: mark every case new, extended, or already covered, and never duplicate coverage.",
+        "does": "From the approved plan, write detailed cases that cover each flow end to end. Read the specs and the code, and check existing automation first: mark every case new, extended, or already covered, and never duplicate coverage. List every case in a `## Case index` table with the columns Case, Ticket, Type (epic, story, task or bug), Coverage (new, extended or covered) and Origin (ai or human); G3 refuses a TEST-CASES.md without a valid index and records its counts for the project metrics. Give each case a TC-<TICKET>-<NNN> id, and give every ticket at least one positive, one negative and one edge case and at least one case per acceptance criterion (see docs/qa-skills.md).",
         "approval": "G3",
         "gatePoint": "plan:post"
       },
