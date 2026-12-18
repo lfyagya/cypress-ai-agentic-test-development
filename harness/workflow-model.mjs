@@ -417,7 +417,7 @@ ${pipelineFor(workflow, team)
   .map((s, i) => stageLine(workflow, s, i))
   .join("\n")}
 
-GSD Core ${workflow.gsd.version} runs this pipeline (\`/gsd-discuss-phase\` → \`/gsd-plan-phase\` → \`/gsd-execute-phase\` → \`/gsd-verify-work\` → \`/gsd-ship\`), and its \`${workflow.gsd.capability}\` capability blocks the loop at each gate.${team === "dev" ? "" : " Use GSD's helpers at their stages: \`/gsd-map-codebase\` once per repository, so the test-cases stage can see existing coverage; \`/gsd-add-tests\` for Implementation; \`/gsd-debug\` for Debugging; \`/gsd-validate-phase\` and \`/gsd-audit-uat\` for Validation; \`/gsd-secure-phase\` when the phase touches auth or data handling."} \`node scripts/gates.mjs status --phase-dir <phase>\` shows every gate and the next command.
+GSD Core ${workflow.gsd.version} runs this pipeline (\`/gsd-discuss-phase\` → \`/gsd-plan-phase\` → \`/gsd-execute-phase\` → \`/gsd-verify-work\` → \`/gsd-ship\`), and its \`${workflow.gsd.capability}\` capability blocks the loop at each gate.${team === "dev" ? "" : " Use GSD's helpers at their stages: `/gsd-map-codebase` once per repository, so the test-cases stage can see existing coverage; `/gsd-add-tests` for Implementation; `/gsd-debug` for Debugging; `/gsd-validate-phase` and `/gsd-audit-uat` for Validation; `/gsd-secure-phase` when the phase touches auth or data handling."} \`node scripts/gates.mjs status --phase-dir <phase>\` shows every gate and the next command.
 
 Never infer approval from an agent response or from green tests. Changing an approved artifact reopens its gate and every gate after it; re-check it.
 
