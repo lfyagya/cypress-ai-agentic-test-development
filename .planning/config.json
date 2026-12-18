@@ -24,9 +24,15 @@
       ".claude/skills/cypress-docs",
       ".claude/skills/bug-report-generator"
     ],
-    "gsd-verifier": [".claude/skills/cypress-explain"],
-    "gsd-code-reviewer": [".claude/skills/cypress-explain"],
-    "gsd-phase-researcher": [".claude/skills/cypress-docs"],
+    "gsd-verifier": [
+      ".claude/skills/cypress-explain"
+    ],
+    "gsd-code-reviewer": [
+      ".claude/skills/cypress-explain"
+    ],
+    "gsd-phase-researcher": [
+      ".claude/skills/cypress-docs"
+    ],
     "gsd-planner": [
       ".claude/skills/cypress-docs",
       ".claude/skills/test-case-generator",

@@ -39,7 +39,7 @@ Run the test-development pipeline in order, one stage at a time: **REQUIREMENTS 
 9. **Validation** — Reconcile the results against the approved scope, scenarios, plan, and cases, and list every gap. An independent reviewer judges this stage, not the author.
 10. **Release** — With G5 holding, prepare release material only. A human decides, performs, or authorises the release: an agent never publishes, merges, or deploys.
 
-GSD Core 1.14.0 runs this pipeline (`/gsd-discuss-phase` → `/gsd-plan-phase` → `/gsd-execute-phase` → `/gsd-verify-work` → `/gsd-ship`), and its `qa-harness` capability blocks the loop at each gate. `node scripts/gates.mjs status --phase-dir <phase>` shows every gate and the next command.
+GSD Core 1.14.0 runs this pipeline (`/gsd-discuss-phase` → `/gsd-plan-phase` → `/gsd-execute-phase` → `/gsd-verify-work` → `/gsd-ship`), and its `qa-harness` capability blocks the loop at each gate. Use GSD's helpers at their stages: `/gsd-map-codebase` once per repository, so the test-cases stage can see existing coverage; `/gsd-add-tests` for Implementation; `/gsd-debug` for Debugging; `/gsd-validate-phase` and `/gsd-audit-uat` for Validation; `/gsd-secure-phase` when the phase touches auth or data handling. `node scripts/gates.mjs status --phase-dir <phase>` shows every gate and the next command.
 
 Never infer approval from an agent response or from green tests. Changing an approved artifact reopens its gate and every gate after it; re-check it.
 

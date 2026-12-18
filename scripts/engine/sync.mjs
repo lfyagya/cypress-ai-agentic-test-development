@@ -219,6 +219,22 @@ if (adapterEnabled(config, "codex")) {
   write("AGENTS.md", codexInstructionsText(config));
 } else {
   removeOwned("AGENTS.md", "GENERATED FROM harness.config.json");
+  overrideGsdStub("AGENTS.md");
+}
+
+// GSD's Copilot installer writes an AGENTS.md stub that tells agents to skip GSD unless asked, which
+// contradicts the harness rule that GSD runs every task. Keep GSD's block, but replace that one line.
+// ponytail: line patch on GSD's text; a GSD release that rewords the line makes this a no-op, so
+// re-check AGENTS.md when bumping the GSD pin.
+function overrideGsdStub(relativePath) {
+  const target = path.join(root, relativePath);
+  if (!fs.existsSync(target)) return;
+  const stub =
+    "- Do not apply GSD workflows unless the user explicitly asks for them.";
+  const fix =
+    '- Apply the GSD workflow to every task, as the "GSD workflow — required for every task" section of CLAUDE.md and .github/copilot-instructions.md says.';
+  const text = fs.readFileSync(target, "utf8");
+  if (text.includes(stub)) write(relativePath, text.replace(stub, fix));
 }
 
 // GSD work state is team-owned, so unlike every projection above it is create-only: a missing
